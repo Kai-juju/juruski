@@ -1,7 +1,7 @@
 'use strict';
-/* JuRuski: Russian word log. Build 1.3 */
+/* JuRuski: Russian word log. Build 1.4 */
 
-const BUILD = '1.3';
+const BUILD = '1.4';
 const KEY = 'juruski.v1';
 const ACUTE = '\u0301', GRAVE = '\u0300';
 const CYR = /[\u0400-\u04FF]/;
@@ -447,6 +447,17 @@ async function lookup(word) {
       if (p2) { p2.from = { form: p.head || word, label: fo.label }; p = p2; src = r2.title; }
     } catch (e) { /* keep the form-of entry */ }
   }
+  // entries that only say "form of X" (e.g. прости́ as a verb form): fetch X's meaning too
+  for (const e of p.entries) {
+    if (!isFormOnly(e)) continue;
+    const fo = e.defs[0].formOf;
+    try {
+      const r3 = await wikiParse(plain(fo.lemma));
+      const p3 = r3 && parseRussian(r3.html);
+      const d3 = p3 && p3.entries.flatMap(x => x.defs).find(d => !d.formOf);
+      if (d3) e.lemmaGloss = d3.t;
+    } catch (err) { /* meaning of the base word stays empty */ }
+  }
   return { status: 'ok', src, ...p };
 }
 
@@ -548,14 +559,22 @@ function applyLookup(w, res) {
    VIEW HELPERS
    ========================================================= */
 function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+function plainForm(l) {
+  l = (l || 'form').toLowerCase();
+  if (/imperative/.test(l)) return /plural/.test(l) ? 'command form (polite or to several people)' : 'command form (to one person)';
+  return l.replace(/\s*\b(im)?perfective\b/g, '').trim();
+}
+const isFormOnly = e => !!(e && e.defs.length && e.defs.every(d => d.formOf));
+const realFirst = ents => [...(ents || [])].sort((a, b) => isFormOnly(a) - isFormOnly(b));
 const shownHead = w => w.headEdit || w.head || w.word;
 const shownPhon = w => w.phonEdit || phon(shownHead(w));
 const stressKnown = w => !!w.phonEdit || hasStressMark(shownHead(w)) || vowelCount(shownHead(w)) <= 1;
 
 function meaningShort(w) {
   if (w.meaning) return w.meaning;
-  const e = w.entries && w.entries[0];
+  const e = realFirst(w.entries)[0];
   if (!e) return phraseGloss(w);
+  if (isFormOnly(e) && e.lemmaGloss) return short(e.lemmaGloss);
   const d = e.defs.find(x => !x.formOf) || e.defs[0];
   if (!d) return '';
   const s = d.t.replace(/\([^)]*\)/g, '').replace(/\s+/g, ' ').replace(/^[\s,;:.]+/, '').trim();
@@ -570,7 +589,7 @@ function flagFor(w) {
   if (w.status === 'pending') return 'SCAN';
   if (w.status === 'none') return 'MANUAL';
   if (w.status === 'error') return 'RETRY';
-  const e = w.entries && w.entries[0];
+  const e = realFirst(w.entries)[0];
   if (!e) return w.parts ? 'PHRASE' : '';
   const p = POS_SHORT[e.pos] || e.pos.slice(0, 4).toUpperCase();
   const g = (e.gender || []).map(x => G_SHORT[x]).filter(Boolean);
@@ -746,7 +765,7 @@ function renderDetail() {
   if (!w) { el.innerHTML = '<div class="bar"><span>NOT FOUND</span><button class="x" data-close>×</button></div>'; return; }
   const h = shownHead(w);
   const p = shownPhon(w);
-  const e0 = w.entries && w.entries[0];
+  const e0 = realFirst(w.entries)[0];
   const chips = [];
   if (e0) chips.push(`<span class="pill inv">${esc((e0.pos || '').toUpperCase())}</span>`);
   if (e0 && e0.gender && e0.gender.length) chips.push(`<span class="pill">${esc(e0.gender.join(' · ').toUpperCase())}</span>`);
@@ -758,7 +777,7 @@ function renderDetail() {
   if (w.status === 'none' && !w.meaning) body += `<p class="status bad">NOTHING ON WIKTIONARY FOR THIS SPELLING. CHECK THE SPELLING, OR TAP EDIT TO ADD THE MEANING AND MARK THE STRESS.</p>`;
 
   // meaning
-  const ents = w.entries || [];
+  const ents = realFirst(w.entries);
   if (w.meaning || ents.length) {
     body += '<div class="hr"></div>';
     if (w.meaning) body += `<div class="sl"><span>MY MEANING</span></div><ol class="defs"><li class="mine">${esc(w.meaning)}</li></ol>`;
@@ -774,7 +793,9 @@ function renderDetail() {
     if (ents.length > 1 || w.meaning) body += `<div class="epos"><span class="pill ${i ? '' : 'inv'}">${esc(e.pos.toUpperCase())}</span>${e.gender && e.gender.length && i ? `<span class="pill">${esc(e.gender.join(' · ').toUpperCase())}</span>` : ''}${i && e.head !== ents[0].head ? `<span class="ru" lang="ru" style="font-family:var(--ru);font-size:18px">${headHTML(e.head)}</span>` : ''}</div>`;
     if (!w.meaning || i > 0 || defs.length) {
       if (!w.meaning && i === 0) body += `<div class="sl"><span>MEANING</span></div>`;
-      if (defs.length) body += `<ol class="defs">${defs.map(d => `<li>${esc(d.t)}</li>`).join('')}</ol>`;
+      if (defs.length) body += `<ol class="defs">${defs.map(d => d.formOf
+        ? `<li>${esc(plainForm(d.formOf.label))} of <span class="ru" lang="ru" style="font-family:var(--ru)">${headHTML(d.formOf.lemma)}</span> <span style="color:var(--vio2)">${esc(phon(d.formOf.lemma))}</span>${e.lemmaGloss ? `<div class="lg">${headHTML(d.formOf.lemma)} = ${esc(short(e.lemmaGloss))}</div>` : ''}</li>`
+        : `<li>${esc(d.t)}</li>`).join('')}</ol>`;
     }
     if (e.notes && e.notes.length) body += `<p class="note">${esc(e.notes.join(' · '))}</p>`;
     if (kf.length || (e.all && e.all.length)) {

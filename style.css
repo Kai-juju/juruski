@@ -173,6 +173,7 @@ h1{font-family:var(--disp);font-weight:600;font-size:30px;line-height:1;margin:0
 .defs li{position:relative;padding-left:30px;margin:0 0 7px;font-size:14.5px;color:var(--ink)}
 .defs li::before{counter-increment:d;content:counter(d,decimal-leading-zero);position:absolute;left:0;top:1px;font-size:11px;color:var(--vio2)}
 .defs li.mine{color:var(--vhi)}
+.defs .lg{margin-top:3px;font-size:13px;color:var(--vio2)}
 .defs li.mine::before{content:"ME";color:var(--hot)}
 .note{font-size:11px;color:var(--vio2);letter-spacing:.1em;margin:2px 0 8px;text-transform:uppercase}
 .forms{display:flex;flex-direction:column;gap:9px}
