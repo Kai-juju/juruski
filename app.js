@@ -1,7 +1,7 @@
 'use strict';
-/* JuRuski: Russian word log. Build 1.1 */
+/* JuRuski: Russian word log. Build 1.2 */
 
-const BUILD = '1.1';
+const BUILD = '1.2';
 const KEY = 'juruski.v1';
 const ACUTE = '\u0301', GRAVE = '\u0300';
 const CYR = /[\u0400-\u04FF]/;
@@ -450,6 +450,53 @@ async function lookup(word) {
   return { status: 'ok', src, ...p };
 }
 
+/* phrases: try the whole phrase, then look up each word */
+const short = t => (t || '').replace(/\([^)]*\)/g, '').replace(/\s+/g, ' ').replace(/^[\s,;:.]+/, '').split(/[;,]/)[0].trim();
+async function lookupWord(core) {
+  const cands = [...new Set([core.toLowerCase(), core, core.charAt(0).toUpperCase() + core.slice(1).toLowerCase()])];
+  let p = null;
+  for (const c of cands) {
+    const r = await wikiParse(c);
+    if (!r) continue;
+    p = parseRussian(r.html);
+    if (p) break;
+  }
+  if (!p) return { found: false };
+  const e = p.entries[0];
+  const out = { found: true, head: p.head, pos: e.pos };
+  const real = e.defs.find(d => !d.formOf);
+  if (real) { out.gloss = short(real.t); return out; }
+  const fo = e.defs[0] && e.defs[0].formOf;
+  if (fo) {
+    out.formLabel = fo.label; out.lemma = fo.lemma;
+    try {
+      const r2 = await wikiParse(plain(fo.lemma));
+      const p2 = r2 && parseRussian(r2.html);
+      const d2 = p2 && p2.entries[0].defs.find(d => !d.formOf);
+      if (d2) { out.gloss = short(d2.t); out.pos = p2.entries[0].pos; }
+    } catch (err) { /* gloss stays empty */ }
+  }
+  return out;
+}
+async function lookupPhrase(text) {
+  const whole = await lookup(text);
+  const parts = [];
+  for (const tok of text.trim().split(/\s+/)) {
+    const m = /^([^Ѐ-ӿ]*)([Ѐ-ӿ̀́-]+?)([^Ѐ-ӿ̀́]*)$/.exec(tok);
+    if (!m) continue;
+    const core = m[2].replace(/[̀́]/g, '');
+    const part = { word: core, pre: m[1], post: m[3] };
+    Object.assign(part, await lookupWord(core));
+    if (!part.head) part.head = core;
+    parts.push(part);
+  }
+  const head = parts.map(p => p.pre + p.head + p.post).join(' ');
+  if (whole.status === 'ok') return { ...whole, parts };
+  if (!parts.some(p => p.found)) return { status: 'none', parts, head };
+  return { status: 'ok', head, entries: [], parts, src: '' };
+}
+const isPhrase = s => /\s/.test((s || '').trim());
+
 /* =========================================================
    QUEUE
    ========================================================= */
@@ -463,7 +510,7 @@ async function runQueue() {
       const w = db.words.find(x => x.status === 'pending' || (x.status === 'error' && !x._tried));
       if (!w) break;
       try {
-        const res = await lookup(w.word);
+        const res = isPhrase(w.word) ? await lookupPhrase(w.word) : await lookup(w.word);
         applyLookup(w, res);
       } catch (e) {
         w.status = 'error'; w.err = String(e.message || e); w._tried = true;
@@ -475,7 +522,11 @@ async function runQueue() {
 
 function applyLookup(w, res) {
   delete w.err; delete w._tried;
-  if (res.status !== 'ok') { w.status = 'none'; return; }
+  if (res.status !== 'ok') {
+    w.status = 'none';
+    if (res.parts) { w.parts = res.parts; w.head = res.head; }
+    return;
+  }
   // dictionary form already logged under another tile?
   const dupe = db.words.find(x => x !== w && x.status === 'ok' && loose(x.head) === loose(res.head));
   if (dupe && res.from) {
@@ -489,6 +540,7 @@ function applyLookup(w, res) {
   w.entries = res.entries;
   w.src = res.src;
   w.from = res.from || null;
+  w.parts = res.parts || null;
   w.updated = Date.now();
 }
 
@@ -503,11 +555,14 @@ const stressKnown = w => !!w.phonEdit || hasStressMark(shownHead(w)) || vowelCou
 function meaningShort(w) {
   if (w.meaning) return w.meaning;
   const e = w.entries && w.entries[0];
-  if (!e) return '';
+  if (!e) return phraseGloss(w);
   const d = e.defs.find(x => !x.formOf) || e.defs[0];
   if (!d) return '';
   const s = d.t.replace(/\([^)]*\)/g, '').replace(/\s+/g, ' ').replace(/^[\s,;:.]+/, '').trim();
   return s || d.t;
+}
+function phraseGloss(w) {
+  return (w.parts || []).filter(p => p.gloss).map(p => p.gloss).join(' + ');
 }
 const POS_SHORT = { noun: 'N', 'proper noun': 'PN', verb: 'V', adjective: 'ADJ', adverb: 'ADV', pronoun: 'PRON', preposition: 'PREP', conjunction: 'CONJ', particle: 'PART', interjection: 'INTJ', numeral: 'NUM', phrase: 'PHR', participle: 'PTCP', determiner: 'DET', predicative: 'PRED' };
 const G_SHORT = { masculine: 'M', feminine: 'F', neuter: 'NT', imperfective: 'IMPF', perfective: 'PF' };
@@ -516,7 +571,7 @@ function flagFor(w) {
   if (w.status === 'none') return 'MANUAL';
   if (w.status === 'error') return 'RETRY';
   const e = w.entries && w.entries[0];
-  if (!e) return '';
+  if (!e) return w.parts ? 'PHRASE' : '';
   const p = POS_SHORT[e.pos] || e.pos.slice(0, 4).toUpperCase();
   const g = (e.gender || []).map(x => G_SHORT[x]).filter(Boolean);
   return [p, ...g].join('·');
@@ -582,7 +637,7 @@ function renderGrid() {
   $('empty').hidden = words.length > 0;
   g.innerHTML = words.map(w => {
     const h = shownHead(w);
-    const len = [...plain(h)].length;
+    const len = isPhrase(h) ? Math.max(...plain(h).split(' ').map(x => x.length), Math.ceil(plain(h).length / 2.4)) : [...plain(h)].length;
     const mean = w.status === 'pending' ? (navigator.onLine ? 'ACQUIRING…' : 'QUEUED · OFFLINE') : w.status === 'error' ? 'NO LINK · QUEUED' : w.status === 'none' && !w.meaning ? 'NO ENTRY · TAP TO EDIT' : meaningShort(w);
     return `<button class="tile ${w.status}" data-id="${w.id}">
       <div class="t-top"><span>RU-${pad(w.n)}</span><span class="t-flag">${esc(flagFor(w))}</span></div>
@@ -632,18 +687,19 @@ document.addEventListener('click', e => {
    ADD
    ========================================================= */
 $('addBtn').addEventListener('click', () => {
-  $('addInput').value = '';
-  setHint('MEANING, STRESS AND FORMS ARE FILLED IN AUTOMATICALLY.', false);
+  $('addInput').value = ''; $('addMean').value = '';
+  setHint('STRESS, MEANING AND FORMS ARE FILLED IN AUTOMATICALLY.', false);
   openOv($('addOv'));
   setTimeout(() => $('addInput').focus(), 60);
 });
 function setHint(t, warn) { const h = $('addHint'); h.textContent = t; h.classList.toggle('warn', !!warn); }
 $('addInput').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); addWord(); } });
+$('addMean').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); addWord(); } });
 $('addSave').addEventListener('click', addWord);
 
 function addWord() {
   const raw = $('addInput').value.replace(/\s+/g, ' ').trim();
-  if (!raw) { setHint('TYPE A WORD FIRST.', true); return; }
+  if (!raw) { setHint('TYPE A WORD OR PHRASE FIRST.', true); return; }
   if (!CYR.test(raw) || /[a-z]/i.test(raw)) { setHint('SWITCH YOUR KEYBOARD TO RUSSIAN (CYRILLIC).', true); return; }
   const dupe = db.words.find(x => loose(x.word) === loose(raw) || loose(x.head) === loose(raw));
   if (dupe) {
@@ -654,6 +710,8 @@ function addWord() {
   }
   db.seq += 1;
   const w = { id: 'w' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), n: db.seq, word: raw, head: '', status: 'pending', added: Date.now() };
+  const mean = $('addMean').value.trim();
+  if (mean) w.meaning = mean;
   db.words.push(w);
   save();
   closeOv(false);
@@ -705,6 +763,9 @@ function renderDetail() {
     body += '<div class="hr"></div>';
     if (w.meaning) body += `<div class="sl"><span>MY MEANING</span></div><ol class="defs"><li class="mine">${esc(w.meaning)}</li></ol>`;
   }
+  if (!w.meaning && !ents.length && w.parts && phraseGloss(w)) {
+    body += `<div class="hr"></div><div class="sl"><span>MEANING</span></div><ol class="defs"><li>${esc(phraseGloss(w))}</li></ol><p class="note">WORD-BY-WORD GUESS · ADD YOUR OWN WITH EDIT</p>`;
+  }
   ents.forEach((e, i) => {
     const defs = e.defs.filter(d => !(w.from && d.formOf)).slice(0, 8);
     const kf = keyForms(e);
@@ -723,6 +784,15 @@ function renderDetail() {
     }
     body += `</div>`;
   });
+
+  if (w.parts && w.parts.length) {
+    body += '<div class="hr"></div><div class="sl"><span>WORD BY WORD</span></div><div class="forms">' + w.parts.map(p => {
+      const lab = [p.pos || (p.found === false ? 'not found' : ''), p.formLabel || ''].filter(Boolean).join(' · ');
+      const lem = p.lemma ? `${p.gloss ? ' · ' : ''}from <span class="ru" lang="ru">${headHTML(p.lemma)}</span> <span class="ph">${phonHTML(phon(p.lemma))}</span>` : '';
+      const fg = (p.gloss || lem) ? `<div class="fg">${esc(p.gloss || '')}${lem}</div>` : '';
+      return `<div class="frow"><div class="fl">${esc(lab)}</div><div class="fv"><span class="f"><span class="ru" lang="ru">${headHTML(p.head)}</span><span class="ph">${phonHTML(phon(p.head))}</span></span></div>${fg}</div>`;
+    }).join('') + '</div>';
+  }
 
   const srcLink = w.src ? `<div class="hr"></div><p class="src">SOURCE · <a href="https://en.wiktionary.org/wiki/${encodeURIComponent(w.src)}#Russian" target="_blank" rel="noopener">WIKTIONARY ↗</a> · CC BY-SA 4.0</p>` : '';
 
@@ -769,36 +839,42 @@ function openEdit(id) {
   if (!w) return;
   const base = plain(shownHead(w));
   const chars = [...base];
-  let sIdx = -1;
-  { // current stress position in plain letters
+  // stressed vowel positions, one per word at most
+  let sel = [];
+  {
     const h = shownHead(w).replace(/ѐ/g, 'е' + GRAVE).replace(/ѝ/g, 'и' + GRAVE);
     let k = -1;
-    for (const ch of h) { if (ch === ACUTE) { sIdx = k; break; } if (ch !== GRAVE) k++; }
-    if (sIdx < 0) sIdx = chars.indexOf('ё');
+    for (const ch of h) { if (ch === ACUTE) sel.push(k); else if (ch !== GRAVE) k++; }
+    chars.forEach((c, i) => { if (c === 'ё' && !sel.includes(i)) sel.push(i); });
   }
-  const sIdx0 = sIdx;
+  const sel0 = [...sel].sort().join(',');
+  const wordOf = i => chars.slice(0, i).filter(c => c === ' ').length;
   const el = $('edit');
+  const phrase = chars.includes(' ');
   const draw = () => {
     el.innerHTML = `
       <div class="bar"><span>EDIT // RU-${pad(w.n)}</span><button class="x" data-close aria-label="Close">×</button></div>
-      <label class="flabel">STRESS · TAP THE STRESSED VOWEL</label>
-      <div class="stress" lang="ru">${chars.map((c, i) => isV(c) ? `<button data-i="${i}" class="${i === sIdx ? 'on' : ''}">${esc(c)}</button>` : `<span>${esc(c)}</span>`).join('')}</div>
+      <label class="flabel">STRESS · TAP THE STRESSED VOWEL${phrase ? ' IN EACH WORD' : ''}</label>
+      <div class="stress" lang="ru"><span class="sw">${chars.map((c, i) => c === ' ' ? '</span><span class="sw">' : isV(c) ? `<button data-i="${i}" class="${sel.includes(i) ? 'on' : ''}">${esc(c)}</button>` : `<span>${esc(c)}</span>`).join('')}</span></div>
       <p class="ehint">PHONETIC NOW: <span style="color:var(--vhi)" id="ePrev"></span></p>
       <label class="flabel" for="eMean">MY MEANING (OPTIONAL, SHOWN ON THE TILE)</label>
-      <textarea class="ta" id="eMean" placeholder="${esc(meaningShort({ entries: w.entries }) || 'e.g. dog')}">${esc(w.meaning || '')}</textarea>
+      <textarea class="ta" id="eMean" placeholder="${esc(meaningShort({ entries: w.entries, parts: w.parts }) || 'e.g. dog')}">${esc(w.meaning || '')}</textarea>
       <label class="flabel" for="ePhon" style="margin-top:12px">PHONETIC OVERRIDE (OPTIONAL)</label>
-      <input class="in" id="ePhon" type="text" autocomplete="off" autocapitalize="none" spellcheck="false" value="${esc(w.phonEdit || '')}" placeholder="${esc(phon(stressedFrom(chars, sIdx)))}">
+      <input class="in" id="ePhon" type="text" autocomplete="off" autocapitalize="none" spellcheck="false" value="${esc(w.phonEdit || '')}" placeholder="${esc(phon(stressedFrom(chars, sel)))}">
       <p class="ehint">CAPITALS MARK THE STRESSED SYLLABLE, E.G. sa-BA-ka</p>
       <div class="btns"><button class="btn ghost" data-close>CANCEL</button><button class="btn solid" id="eSave">SAVE</button></div>`;
-    const prev = () => { $('ePrev').textContent = $('ePhon').value.trim() || phon(stressedFrom(chars, sIdx)); };
+    const prev = () => { $('ePrev').textContent = $('ePhon').value.trim() || phon(stressedFrom(chars, sel)); };
     prev();
     $('ePhon').oninput = prev;
     el.querySelectorAll('.stress button').forEach(b => b.onclick = () => {
       const m = $('eMean').value, ph = $('ePhon').value;
-      sIdx = +b.dataset.i; draw(); $('eMean').value = m; $('ePhon').value = ph; prev();
+      const i = +b.dataset.i;
+      if (sel.includes(i)) sel = sel.filter(x => x !== i);
+      else sel = sel.filter(x => wordOf(x) !== wordOf(i)).concat(i);
+      draw(); $('eMean').value = m; $('ePhon').value = ph; prev();
     });
     $('eSave').onclick = () => {
-      if (sIdx !== sIdx0) w.headEdit = stressedFrom(chars, sIdx);
+      if ([...sel].sort().join(',') !== sel0) w.headEdit = stressedFrom(chars, sel);
       w.meaning = $('eMean').value.trim() || null;
       if (!w.meaning) delete w.meaning;
       w.phonEdit = $('ePhon').value.trim() || null;
@@ -810,9 +886,8 @@ function openEdit(id) {
   draw();
   openOv($('editOv'));
 }
-function stressedFrom(chars, i) {
-  if (i < 0) return chars.join('');
-  return chars.map((c, k) => (k === i && c !== 'ё') ? c + ACUTE : c).join('');
+function stressedFrom(chars, sel) {
+  return chars.map((c, k) => (sel.includes(k) && c !== 'ё') ? c + ACUTE : c).join('');
 }
 
 /* =========================================================
