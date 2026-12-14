@@ -1,7 +1,7 @@
 'use strict';
-/* JuRuski: Russian word log. Build 1.7 */
+/* JuRuski: Russian word log. Build 1.8 */
 
-const BUILD = '1.7';
+const BUILD = '1.8';
 const KEY = 'juruski.v1';
 const ACUTE = '\u0301', GRAVE = '\u0300';
 const CYR = /[\u0400-\u04FF]/;
@@ -783,11 +783,20 @@ function formRows(list) {
    RENDER: GRID
    ========================================================= */
 let view = 'active';
+let sortMode = (() => { try { return localStorage.getItem('juruski.sort') || 'new'; } catch (e) { return 'new'; } })();
+$('sortBtn').addEventListener('click', () => {
+  sortMode = sortMode === 'az' ? 'new' : 'az';
+  try { localStorage.setItem('juruski.sort', sortMode); } catch (e) { /* ignore */ }
+  renderGrid(); toast(sortMode === 'az' ? 'SORTED A TO Z' : 'SORTED NEWEST FIRST');
+});
 document.querySelectorAll('.tab').forEach(t => t.addEventListener('click', () => { view = t.dataset.view; renderGrid(); window.scrollTo({ top: 0 }); }));
 function renderGrid() {
   const g = $('grid');
   const act = db.words.filter(w => !w.archived), arc = db.words.filter(w => w.archived);
-  const words = (view === 'arch' ? arc : act).sort((a, b) => (b.archived || b.added) - (a.archived || a.added));
+  const words = (view === 'arch' ? arc : act).sort(sortMode === 'az'
+    ? (a, b) => plain(shownHead(a)).localeCompare(plain(shownHead(b)), 'ru')
+    : (a, b) => (b.archived || b.added) - (a.archived || a.added));
+  $('sortBtn').textContent = sortMode === 'az' ? 'А–Я' : 'NEW';
   $('count').textContent = pad(act.length);
   $('nAct').textContent = act.length; $('nArc').textContent = arc.length;
   document.querySelectorAll('.tab').forEach(t => t.classList.toggle('on', t.dataset.view === view));

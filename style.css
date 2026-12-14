@@ -249,3 +249,4 @@ details.all .forms{margin-top:12px}
 .exrow{position:relative;padding-right:40px}
 .exrow .ru{font-family:var(--ru);font-size:18px;color:var(--ink)}
 .exdel{position:absolute;right:0;top:4px;width:30px;height:26px;border-radius:6px;border:1px solid var(--hot);color:var(--hot);font-size:16px}
+.sortbtn{border-color:var(--line);color:var(--vhi);min-width:52px;text-align:center}
