@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <meta name="theme-color" content="#0a090d">
 <meta name="color-scheme" content="dark">
-<title>JuRuski</title>
+<title>juruski</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon-192.png">
 <link rel="preload" href="fonts/pt-sans-cyrillic-700-normal.woff2" as="font" type="font/woff2" crossorigin>
@@ -31,34 +31,30 @@
     <div class="brandrow">
       <div class="brand">
         <svg class="blip" viewBox="0 0 40 40" aria-hidden="true">
-          <circle cx="20" cy="22" r="15" fill="none" stroke="currentColor" stroke-width="2.4"/>
-          <path d="M20 2 l4 6 h-8z" fill="currentColor"/>
-          <path d="M20 16 l6 6 -6 6 -6 -6z" fill="none" stroke="currentColor" stroke-width="2.4"/>
-          <circle cx="11" cy="22" r="1.8" class="hot"/><circle cx="29" cy="22" r="1.8" class="hot"/>
-          <circle cx="20" cy="13" r="1.8" class="hot"/><circle cx="20" cy="31" r="1.8" class="hot"/>
+          <circle cx="20" cy="20.5" r="16" fill="none" stroke="currentColor" stroke-width="2.2"/>
+          <path d="M20 2.2v4M20 34.8v4M1.7 20.5h4M34.3 20.5h4" stroke="currentColor" stroke-width="2.2"/>
+          <path d="M3 33 L19 21.5 L9 38 Z" fill="currentColor" opacity=".9"/>
+          <path d="M20.00 10.90 L22.29 17.34 L29.13 17.53 L23.71 21.71 L25.64 28.27 L20.00 24.40 L14.36 28.27 L16.29 21.71 L10.87 17.53 L17.71 17.34Z" class="hot"/>
         </svg>
-        <div>
-          <h1>JuRuski</h1>
-          <div class="tag">ру́сский <span class="ph">ROOS-kiy</span> · Russian words</div>
-        </div>
+        <h1>juruski</h1>
       </div>
       <button class="chipbtn" id="sysBtn" aria-label="System menu">SYS</button>
     </div>
     <div class="readout">
-      <span class="lc"><b>LOGGED</b><i id="count">000</i></span>
+      <span class="lc"><b>LEARNING</b><i id="count">000</i></span>
       <span class="lc"><b>LINK</b><i id="link">ONLINE</i></span>
-      <span class="lc dimc"><b>BUILD</b><i id="build">1.2</i></span>
+      <span class="lc dimc"><b>BUILD</b><i id="build">1.5</i></span>
     </div>
   </header>
 
-  <div class="sechead"><span>WORD LOG</span><span class="dots"></span><span class="plus">+</span></div>
+  <div class="sechead"><button class="tab on" data-view="active">LEARNING <i id="nAct">0</i></button><button class="tab" data-view="arch">ARCHIVE <i id="nArc">0</i></button><span class="dots"></span><span class="plus">+</span></div>
 
   <main id="grid" class="grid" aria-live="polite"></main>
 
   <section id="empty" class="empty" hidden>
     <div class="radar"><div class="sweep"></div><div class="ring r1"></div><div class="ring r2"></div><div class="cross"></div></div>
-    <p class="e1">NO WORDS LOGGED</p>
-    <p class="e2">TAP <b>+</b> TO LOG THE FIRST WORD YOU LEARNT</p>
+    <p class="e1" id="e1">NO WORDS LOGGED</p>
+    <p class="e2" id="e2">TAP <b>+</b> TO LOG THE FIRST WORD YOU LEARNT</p>
   </section>
 </div>
 

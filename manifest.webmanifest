@@ -1,6 +1,6 @@
 {
-  "name": "JuRuski",
-  "short_name": "JuRuski",
+  "name": "juruski",
+  "short_name": "juruski",
   "description": "Russian word log with phonetic spelling and word forms",
   "id": "./",
   "start_url": "./",

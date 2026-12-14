@@ -1,7 +1,7 @@
 'use strict';
-/* JuRuski: Russian word log. Build 1.4 */
+/* JuRuski: Russian word log. Build 1.5 */
 
-const BUILD = '1.4';
+const BUILD = '1.5';
 const KEY = 'juruski.v1';
 const ACUTE = '\u0301', GRAVE = '\u0300';
 const CYR = /[\u0400-\u04FF]/;
@@ -649,10 +649,17 @@ function formRows(list) {
 /* =========================================================
    RENDER: GRID
    ========================================================= */
+let view = 'active';
+document.querySelectorAll('.tab').forEach(t => t.addEventListener('click', () => { view = t.dataset.view; renderGrid(); window.scrollTo({ top: 0 }); }));
 function renderGrid() {
   const g = $('grid');
-  const words = [...db.words].sort((a, b) => b.added - a.added);
-  $('count').textContent = pad(db.words.length);
+  const act = db.words.filter(w => !w.archived), arc = db.words.filter(w => w.archived);
+  const words = (view === 'arch' ? arc : act).sort((a, b) => (b.archived || b.added) - (a.archived || a.added));
+  $('count').textContent = pad(act.length);
+  $('nAct').textContent = act.length; $('nArc').textContent = arc.length;
+  document.querySelectorAll('.tab').forEach(t => t.classList.toggle('on', t.dataset.view === view));
+  $('e1').textContent = view === 'arch' ? 'ARCHIVE EMPTY' : 'NO WORDS LOGGED';
+  $('e2').innerHTML = view === 'arch' ? 'WORDS YOU HAVE LEARNT GO HERE. OPEN A WORD AND TAP <b>ARCHIVE</b>.' : 'TAP <b>+</b> TO LOG THE FIRST WORD YOU LEARNT';
   $('empty').hidden = words.length > 0;
   g.innerHTML = words.map(w => {
     const h = shownHead(w);
@@ -723,7 +730,8 @@ function addWord() {
   const dupe = db.words.find(x => loose(x.word) === loose(raw) || loose(x.head) === loose(raw));
   if (dupe) {
     closeOv(false);
-    toast('ALREADY LOGGED · RU-' + pad(dupe.n));
+    if (dupe.archived) { view = 'arch'; renderGrid(); }
+    toast((dupe.archived ? 'ALREADY IN ARCHIVE · RU-' : 'ALREADY LOGGED · RU-') + pad(dupe.n));
     flashTile(dupe.id);
     return;
   }
@@ -734,6 +742,7 @@ function addWord() {
   db.words.push(w);
   save();
   closeOv(false);
+  view = 'active';
   renderGrid();
   buzz();
   toast('LOGGED · RU-' + pad(w.n));
@@ -824,6 +833,7 @@ function renderDetail() {
     ${w.from ? `<p class="from">YOU ENTERED <span class="ru" lang="ru">${headHTML(w.from.form)}</span> <span style="color:var(--vio2)">${esc(phon(w.from.form))}</span>${w.from.label ? ' · ' + esc(w.from.label.toUpperCase()) : ''}</p>` : ''}
     ${body}
     ${srcLink}
+    <button class="btn ${w.archived ? 'ghost' : 'solid'} arch" id="dArc">${w.archived ? 'RESTORE TO LEARNING' : 'GOT IT · ARCHIVE'}</button>
     <div class="dact">
       <button class="btn ghost" id="dEdit">EDIT</button>
       <button class="btn ghost" id="dRef">REFRESH</button>
@@ -834,6 +844,11 @@ function renderDetail() {
   $('dRef').onclick = () => {
     w.status = 'pending'; delete w._tried; save(); renderGrid(); renderDetail(); runQueue();
     if (!navigator.onLine) toast('OFFLINE · QUEUED');
+  };
+  $('dArc').onclick = () => {
+    if (w.archived) { delete w.archived; toast('BACK IN LEARNING · RU-' + pad(w.n)); }
+    else { w.archived = Date.now(); toast('ARCHIVED · RU-' + pad(w.n)); }
+    save(); buzz(); closeOv(false); renderGrid();
   };
   const del = $('dDel');
   let armed = null;

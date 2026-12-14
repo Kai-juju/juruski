@@ -1,9 +1,9 @@
 /* JuRuski service worker: works offline, picks up updates when online */
-const CACHE = 'juruski-1.4';
+const CACHE = 'juruski-1.5';
 const SHELL = [
   './', 'index.html', 'style.css', 'app.js', 'manifest.webmanifest',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png',
-  'fonts/tektur-latin-400-normal.woff2', 'fonts/tektur-latin-600-normal.woff2',
+  'fonts/syncopate-latin-700-normal.woff2', 'fonts/tektur-latin-400-normal.woff2', 'fonts/tektur-latin-600-normal.woff2',
   'fonts/pt-sans-cyrillic-400-normal.woff2', 'fonts/pt-sans-latin-400-normal.woff2',
   'fonts/pt-sans-cyrillic-700-normal.woff2', 'fonts/pt-sans-latin-700-normal.woff2',
   'fonts/jetbrains-mono-cyrillic-400-normal.woff2', 'fonts/jetbrains-mono-latin-400-normal.woff2',
