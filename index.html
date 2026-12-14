@@ -43,7 +43,7 @@
     <div class="readout">
       <span class="lc"><b>LEARNING</b><i id="count">000</i></span>
       <span class="lc"><b>LINK</b><i id="link">ONLINE</i></span>
-      <span class="lc dimc"><b>BUILD</b><i id="build">1.5</i></span>
+      <span class="lc dimc"><b>BUILD</b><i id="build">1.6</i></span>
     </div>
   </header>
 
@@ -65,15 +65,17 @@
   <div class="scrim" data-close></div>
   <div class="win sheet">
     <div class="bar"><span>NEW WORD // INPUT</span><button class="x" data-close aria-label="Close">×</button></div>
-    <label class="flabel" for="addInput">TYPE A WORD OR PHRASE IN RUSSIAN</label>
-    <input id="addInput" class="bigin" type="text" lang="ru" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="done" placeholder="иди домой">
-    <label class="flabel" for="addMean" style="margin-top:12px">MEANING (OPTIONAL)</label>
-    <input id="addMean" class="in" type="text" autocomplete="off" spellcheck="false" enterkeyhint="done" placeholder="e.g. go home">
+    <label class="flabel" for="addInput">WORD OR PHRASE · RUSSIAN OR ENGLISH</label>
+    <input id="addInput" class="bigin" type="text" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="done" placeholder="иди домой / go home">
+    <div id="meanWrap"><label class="flabel" for="addMean" style="margin-top:12px">MEANING (OPTIONAL)</label>
+    <input id="addMean" class="in" type="text" autocomplete="off" spellcheck="false" enterkeyhint="done" placeholder="e.g. go home"></div>
     <p class="hint" id="addHint">STRESS, MEANING AND FORMS ARE FILLED IN AUTOMATICALLY.</p>
     <div class="btns">
       <button class="btn ghost" data-close>CANCEL</button>
       <button class="btn solid" id="addSave">SAVE</button>
     </div>
+    <div id="addRes"></div>
+    <div id="sugg"></div>
   </div>
 </div>
 

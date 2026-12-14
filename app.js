@@ -1,7 +1,7 @@
 'use strict';
-/* JuRuski: Russian word log. Build 1.5 */
+/* JuRuski: Russian word log. Build 1.6 */
 
-const BUILD = '1.5';
+const BUILD = '1.6';
 const KEY = 'juruski.v1';
 const ACUTE = '\u0301', GRAVE = '\u0300';
 const CYR = /[\u0400-\u04FF]/;
@@ -114,6 +114,8 @@ function phonWord(w, inPhrase) {
     else if (isSign(t[j - 1].c)) k = j - 2;          // consonant + soft sign goes with next
     else if (isSign(t[i + 2].c)) k = i + 3;          // keep soft sign with its consonant
     else if (n === 2 && 'рл'.includes(t[i + 2].c) && !'рлмнй'.includes(t[i + 1].c)) k = i + 1; // у-тро, до-бро
+    else if (n >= 3 && 'рл'.includes(t[j - 1].c) && !'рлмнй'.includes(t[j - 2].c)) k = j - 2; // сес-тра
+    else if (n >= 3) k = j - 1;                       // дейст-ви
     else k = i + 2;                                   // first consonant stays behind
     starts.push(Math.max(k, i + 1));
   }
@@ -121,7 +123,7 @@ function phonWord(w, inPhrase) {
   const softAfter = c => !'жшцчщ'.includes(c);
   const out = t.map((x, i) => {
     const c = x.c, prev = i > 0 ? t[i - 1].c : null;
-    if (CONS[c]) return CONS[c];
+    if (CONS[c]) return (prev === c && c !== 'й') ? '' : CONS[c];   // double letters read as one
     if (c === 'ъ') return '';
     if (c === 'ь') return (i + 1 < t.length && isV(t[i + 1].c)) ? '' : "'";
     const iot = prev === null || isV(prev) || isSign(prev);       // е ё ю я sound with a y
@@ -207,9 +209,10 @@ function flatten(el, out = []) {
   return out;
 }
 
-function russianBlocks(doc) {
+const russianBlocks = doc => langBlocks(doc, 'Russian');
+function langBlocks(doc, lang) {
   const root = doc.querySelector('.mw-parser-output') || doc.body;
-  const anchor = root.querySelector('h2#Russian') || (root.querySelector('#Russian') && root.querySelector('#Russian').closest('h2'));
+  const anchor = root.querySelector('h2#' + lang) || (root.querySelector('#' + lang) && root.querySelector('#' + lang).closest('h2'));
   if (!anchor) return null;
   const sec = anchor.closest('section');
   if (sec && sec.contains(anchor) && headingLevel(anchor) === 2 && root.contains(sec)) {
@@ -371,6 +374,13 @@ function parseEntry(nodes) {
       const text = c.textContent.replace(/\s+/g, ' ').trim();
       if (!text) continue;
       const d = { t: text };
+      const ex = [];
+      li.querySelectorAll('.h-usage-example').forEach(u => {
+        const r = u.querySelector('.e-example') || u.querySelector('[lang="ru"]');
+        const en = u.querySelector('.e-translation');
+        if (r && ex.length < 3) ex.push({ ru: r.textContent.replace(/\s+/g, ' ').trim(), en: en ? en.textContent.replace(/\s+/g, ' ').trim() : '' });
+      });
+      if (ex.length) d.ex = ex;
       const fo = li.querySelector('.form-of-definition');
       if (fo) {
         const link = fo.querySelector('.form-of-definition-link [lang="ru"], .form-of-definition-link a, [lang="ru"]');
@@ -397,7 +407,16 @@ function parseEntry(nodes) {
     const t = n.tagName === 'TABLE' ? n : (n.querySelector('table.inflection-table') || n.querySelector('.NavFrame table') || n.querySelector('table'));
     if (t && looksInfl(t)) { all = parseTable(t); break; }
   }
-  return { head, gender, notes, extra, defs, all };
+  // related words: synonyms, related and derived terms
+  const rel = [];
+  const addRel = (el, k) => { const x = cleanForm(el.textContent); if (x && x !== cleanForm(head) && !rel.some(r => r.w === x)) rel.push({ w: x, k }); };
+  if (ol) ol.querySelectorAll('.nyms [lang="ru"], .synonym [lang="ru"]').forEach(el => addRel(el, 'synonyms'));
+  let kind = null;
+  for (const n of nodes) {
+    if (headingLevel(n)) { const t = headingText(n).toLowerCase(); const m = /^(synonyms|related terms|derived terms|coordinate terms)/.exec(t); kind = m ? m[1].split(' ')[0] : null; continue; }
+    if (kind) ruTop(n).forEach(el => addRel(el, kind));
+  }
+  return { head, gender, notes, extra, defs, all, rel: rel.slice(0, 40) };
 }
 
 function parseRussian(html) {
@@ -509,6 +528,119 @@ async function lookupPhrase(text) {
 const isPhrase = s => /\s/.test((s || '').trim());
 
 /* =========================================================
+   COMMON WORDS (rough order of how often they are used)
+   ========================================================= */
+const COMMON = `да|yes;нет|no;спаси́бо|thank you;пожа́луйста|please, you're welcome;приве́т|hi;пока́|bye;здра́вствуйте|hello (polite);до свида́ния|goodbye;извини́|sorry (casual);как дела́|how are you;хорошо́|good, well;пло́хо|badly;о́чень|very;пра́вда|truth, really;действи́тельно|really, indeed;коне́чно|of course;мо́жет быть|maybe;наве́рное|probably;то́чно|exactly;ла́дно|okay;ничего́|nothing, it's fine;не́ за что|you're welcome;я не зна́ю|I don't know;я понима́ю|I understand;я не понима́ю|I don't understand;дава́й|let's;подожди́|wait;посмотри́|look;иди́ сюда́|come here;пошли́|let's go;сейча́с|now;сего́дня|today;за́втра|tomorrow;вчера́|yesterday;всегда́|always;никогда́|never;ещё|still, more;уже́|already;то́же|too, also;сно́ва|again;пото́м|later, then;вме́сте|together;здесь|here;там|there;где|where;куда́|where to;когда́|when;почему́|why;потому́ что|because;кто|who;что|what;како́й|which, what kind;ско́лько|how much, how many;е́сли|if;и́ли|or;но|but;мно́го|a lot;ма́ло|a little, few;бы́стро|quickly;ме́дленно|slowly;хо́лодно|it's cold;жа́рко|it's hot;вку́сно|tasty;ску́чно|boring;ве́село|fun;мо́жно|may I, it's allowed;ну́жно|need to;на́до|have to;быть|to be;знать|to know;хоте́ть|to want;мочь|to be able;говори́ть|to speak;сказа́ть|to say;ду́мать|to think;ви́деть|to see;смотре́ть|to watch, to look;слу́шать|to listen;идти́|to go on foot;е́хать|to go by transport;де́лать|to do, to make;жить|to live;люби́ть|to love;рабо́тать|to work;понима́ть|to understand;есть|to eat;пить|to drink;спать|to sleep;чита́ть|to read;писа́ть|to write;ждать|to wait;помо́чь|to help;дать|to give;взять|to take;купи́ть|to buy;нра́виться|to be liked;учи́ть|to learn, to teach;игра́ть|to play;гуля́ть|to walk, to go out;устава́ть|to get tired;дом|house, home;домо́й|home (going home);рабо́та|work, job;друг|friend;челове́к|person;вре́мя|time;день|day;ночь|night;у́тро|morning;ве́чер|evening;неде́ля|week;год|year;час|hour;мину́та|minute;вода́|water;еда́|food;ко́фе|coffee;чай|tea;хлеб|bread;ма́ма|mum;па́па|dad;семья́|family;жена́|wife;муж|husband;ребёнок|child;де́ти|children;соба́ка|dog;ко́шка|cat;кни́га|book;сло́во|word;язы́к|language;го́род|city;страна́|country;у́лица|street;магази́н|shop;маши́на|car;де́ньги|money;телефо́н|phone;жизнь|life;любо́вь|love;мир|world, peace;хоро́ший|good;плохо́й|bad;большо́й|big;ма́ленький|small;но́вый|new;ста́рый|old;молодо́й|young;краси́вый|beautiful;ру́сский|Russian;англи́йский|English;рад|glad;гото́в|ready;оди́н|one;два|two;три|three;четы́ре|four;пять|five;шесть|six;семь|seven;во́семь|eight;де́вять|nine;де́сять|ten;кра́сный|red;си́ний|blue;зелёный|green;чёрный|black;бе́лый|white`.split(';').map((s, i) => { const [ru, en] = s.split('|'); return { ru, en, rank: i }; });
+const commonRank = new Map(COMMON.map(c => [loose(c.ru), c.rank]));
+
+/* =========================================================
+   SUGGESTIONS (from the words you are learning now)
+   ========================================================= */
+function suggestionPool() {
+  const have = new Set(db.words.flatMap(w => [loose(w.word), loose(w.head || '')]));
+  const known = s => have.has(loose(s));
+  const act = db.words.filter(w => !w.archived && w.status === 'ok');
+  const rel = [], ex = [];
+  for (const w of act) for (const e of (w.entries || [])) {
+    (e.rel || []).forEach(r => { if (!known(r.w) && !rel.some(x => loose(x.ru) === loose(r.w))) rel.push({ ru: r.w, why: (r.k === 'synonyms' ? 'SIMILAR TO ' : 'RELATED TO ') + shownHead(w), src: w }); });
+    e.defs.forEach(d => (d.ex || []).forEach(x => {
+      const n = x.ru.split(/\s+/).length;
+      if (x.en && n >= 2 && n <= 7 && !known(x.ru) && !ex.some(y => y.ru === x.ru)) ex.push({ ru: x.ru, en: x.en, why: 'USES ' + shownHead(w), phrase: true });
+    }));
+  }
+  const rk = s => commonRank.has(loose(s)) ? commonRank.get(loose(s)) : 999;
+  rel.sort((a, b) => rk(a.ru) - rk(b.ru));
+  rel.forEach(r => { const c = COMMON.find(c => loose(c.ru) === loose(r.ru)); if (c) r.en = c.en; });
+  const common = COMMON.filter(c => !known(c.ru)).map(c => ({ ru: c.ru, en: c.en, why: 'COMMON ' + (c.ru.includes(' ') ? 'PHRASE' : 'WORD') }));
+  return { rel, ex, common };
+}
+let suggShift = 0;
+function pickSuggestions() {
+  const { rel, ex, common } = suggestionPool();
+  const out = [];
+  const take = (arr, k) => { if (arr.length) { const x = arr[k % Math.min(arr.length, 6)]; if (x && !out.some(o => o.ru === x.ru)) out.push(x); } };
+  take(rel, suggShift); take(ex, suggShift); take(rel, suggShift + 1);
+  let i = suggShift * 2;
+  while (out.length < 3 && common.length) { take(common, i++); if (i > suggShift * 2 + 8) break; }
+  return out.slice(0, 3);
+}
+function renderSuggestions() {
+  const box = $('sugg');
+  const list = pickSuggestions();
+  if (!list.length) { box.innerHTML = ''; return; }
+  box.innerHTML = `<div class="sl"><span>SUGGESTED FOR YOU</span><button class="chipbtn sm" id="suggMore">↻ OTHERS</button></div>` +
+    list.map((s, i) => `<button class="sg" data-i="${i}"><span class="sgw" lang="ru">${headHTML(s.ru)}</span><span class="sgp">${esc(phon(s.ru))}</span>${s.en ? `<span class="sge">${esc(s.en)}</span>` : ''}<span class="sgy">${esc(s.why)}</span></button>`).join('');
+  box.querySelectorAll('.sg').forEach(b => b.onclick = () => {
+    const s = list[+b.dataset.i];
+    addRaw(plain(s.ru), (s.phrase || isPhrase(s.ru)) ? s.en : null, s.ru);
+  });
+  $('suggMore').onclick = () => { suggShift++; renderSuggestions(); };
+}
+
+/* =========================================================
+   ENGLISH IN, RUSSIAN OUT (Wiktionary translation tables)
+   ========================================================= */
+function parseTranslations(html, englishOnly) {
+  const doc = new DOMParser().parseFromString('<!doctype html><body>' + html + '</body>', 'text/html');
+  const scope = englishOnly ? langBlocks(doc, 'English') : [doc.body];
+  if (!scope) return [];
+  const out = [];
+  let pos = '';
+  for (const n of scope) {
+    if (englishOnly && headingLevel(n)) { const t = headingText(n); if (POS_RE.test(t)) pos = t.toLowerCase(); continue; }
+    const tables = n.matches('table.translations') ? [n] : [...n.querySelectorAll('table.translations')];
+    for (const t of tables) {
+      let gloss = t.getAttribute('data-gloss') || '';
+      if (!gloss) { const nf = t.closest('.NavFrame'); const nh = nf && nf.querySelector('.NavHead'); gloss = nh ? nh.textContent : ''; }
+      const li = [...t.querySelectorAll('li')].find(l => /^\s*Russian\s*:/.test(l.textContent));
+      if (!li) continue;
+      const opts = [];
+      ruTop(li).forEach(el => { const w = cleanForm(el.textContent); if (w && !opts.includes(w)) opts.push(w); });
+      if (opts.length) out.push({ pos, gloss: gloss.replace(/\s+/g, ' ').trim(), opts: opts.slice(0, 6) });
+    }
+  }
+  return out.slice(0, 8);
+}
+async function enTranslations(title) {
+  const r = await wikiParse(title);
+  if (!r) return [];
+  let senses = parseTranslations(r.html, true);
+  if (!senses.length && /\/translations/.test(r.html)) {
+    const r2 = await wikiParse(title + '/translations');
+    if (r2) senses = parseTranslations(r2.html, false);
+  }
+  return senses;
+}
+const EN_STOP = new Set(['a', 'an', 'the', 'to', 'of', 'and', 'or', 'is', 'are', 'am', 'it', 'in', 'on', 'at', 'for', 'with', 'my', 'your', 'i', 'you', 'me', 'do', 'does']);
+async function enLookup(text) {
+  const q = text.trim().toLowerCase().replace(/[?!.,]+$/, '');
+  const senses = await enTranslations(q);
+  if (senses.length) return { exact: true, senses };
+  const per = [];
+  if (q.includes(' ')) for (const w of q.split(/\s+/).filter(x => !EN_STOP.has(x)).slice(0, 5)) {
+    const s = await enTranslations(w);
+    if (s.length) per.push({ word: w, senses: s.slice(0, 3) });
+  }
+  return { exact: false, per };
+}
+async function runEnglish(text) {
+  const box = $('addRes');
+  box.innerHTML = '<p class="status blink">SEARCHING TRANSLATIONS…</p>';
+  try {
+    const r = await enLookup(text);
+    const opt = (ru, en) => `<button class="opt" data-ru="${esc(ru)}" data-en="${esc(en)}"><span class="sgw" lang="ru">${headHTML(ru)}</span><span class="sgp">${esc(phon(ru))}</span></button>`;
+    const block = (s, en) => `<div class="sense"><div class="fl">${esc([s.pos, s.gloss].filter(Boolean).join(' · '))}</div>${s.opts.map(o => opt(o, en)).join('')}</div>`;
+    if (r.exact) box.innerHTML = `<div class="sl"><span>TAP ONE TO ADD</span></div>` + r.senses.map(s => block(s, text)).join('');
+    else if (r.per.length) box.innerHTML = `<p class="status bad">NO TRANSLATION FOR THE WHOLE PHRASE. HERE ARE THE WORDS ON THEIR OWN. TO SAVE THE PHRASE, TYPE IT IN RUSSIAN.</p>` +
+      r.per.map(p => `<div class="sl"><span>${esc(p.word.toUpperCase())}</span></div>` + p.senses.map(s => block(s, p.word)).join('')).join('');
+    else box.innerHTML = `<p class="status bad">NOTHING FOUND ON WIKTIONARY FOR "${esc(text.toUpperCase())}". CHECK THE SPELLING OR TRY A SIMPLER WORD.</p>`;
+    box.querySelectorAll('.opt').forEach(b => b.onclick = () => addRaw(plain(b.dataset.ru), isPhrase(b.dataset.ru) ? b.dataset.en : null, b.dataset.ru));
+  } catch (e) {
+    box.innerHTML = `<p class="status bad">${navigator.onLine ? 'LOOKUP FAILED. TRY AGAIN.' : 'YOU ARE OFFLINE. ENGLISH SEARCH NEEDS A CONNECTION.'}</p>`;
+  }
+}
+
+/* =========================================================
    QUEUE
    ========================================================= */
 let busy = false;
@@ -547,6 +679,7 @@ function applyLookup(w, res) {
     return;
   }
   w.status = 'ok';
+  w.dv = 2;
   w.head = res.head;
   w.entries = res.entries;
   w.src = res.src;
@@ -714,9 +847,19 @@ document.addEventListener('click', e => {
    ========================================================= */
 $('addBtn').addEventListener('click', () => {
   $('addInput').value = ''; $('addMean').value = '';
-  setHint('STRESS, MEANING AND FORMS ARE FILLED IN AUTOMATICALLY.', false);
+  $('addRes').innerHTML = ''; $('addSave').textContent = 'SAVE'; $('meanWrap').hidden = false; $('sugg').hidden = false;
+  setHint('TYPE RUSSIAN TO SAVE IT, OR ENGLISH TO FIND THE RUSSIAN.', false);
+  renderSuggestions();
   openOv($('addOv'));
-  setTimeout(() => $('addInput').focus(), 60);
+  $('addOv').querySelector('.win').scrollTop = 0;
+});
+$('addInput').addEventListener('input', () => {
+  const v = $('addInput').value.trim();
+  const lat = /[a-z]/i.test(v) && !CYR.test(v);
+  $('addSave').textContent = lat ? 'FIND IN RUSSIAN' : 'SAVE';
+  $('meanWrap').hidden = lat;
+  $('sugg').hidden = !!v;
+  if (!v) $('addRes').innerHTML = '';
 });
 function setHint(t, warn) { const h = $('addHint'); h.textContent = t; h.classList.toggle('warn', !!warn); }
 $('addInput').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); addWord(); } });
@@ -726,7 +869,13 @@ $('addSave').addEventListener('click', addWord);
 function addWord() {
   const raw = $('addInput').value.replace(/\s+/g, ' ').trim();
   if (!raw) { setHint('TYPE A WORD OR PHRASE FIRST.', true); return; }
-  if (!CYR.test(raw) || /[a-z]/i.test(raw)) { setHint('SWITCH YOUR KEYBOARD TO RUSSIAN (CYRILLIC).', true); return; }
+  const cyr = CYR.test(raw), lat = /[a-z]/i.test(raw);
+  if (lat && !cyr) { runEnglish(raw); return; }
+  if (lat && cyr) { setHint('USE ONE LANGUAGE AT A TIME.', true); return; }
+  addRaw(raw, $('addMean').value.trim() || null);
+}
+function addRaw(raw, meaning, stressed) {
+  raw = raw.replace(/\s+/g, ' ').trim();
   const dupe = db.words.find(x => loose(x.word) === loose(raw) || loose(x.head) === loose(raw));
   if (dupe) {
     closeOv(false);
@@ -736,9 +885,8 @@ function addWord() {
     return;
   }
   db.seq += 1;
-  const w = { id: 'w' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), n: db.seq, word: raw, head: '', status: 'pending', added: Date.now() };
-  const mean = $('addMean').value.trim();
-  if (mean) w.meaning = mean;
+  const w = { id: 'w' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), n: db.seq, word: raw, head: stressed || '', status: 'pending', added: Date.now() };
+  if (meaning) w.meaning = meaning;
   db.words.push(w);
   save();
   closeOv(false);
@@ -774,10 +922,14 @@ function renderDetail() {
   if (!w) { el.innerHTML = '<div class="bar"><span>NOT FOUND</span><button class="x" data-close>×</button></div>'; return; }
   const h = shownHead(w);
   const p = shownPhon(w);
-  const e0 = realFirst(w.entries)[0];
+  const ents = realFirst(w.entries);
+  const reals = ents.filter(e => !isFormOnly(e));
+  const formOnly = ents.filter(isFormOnly);
+  const e0 = reals[0] || ents[0];
+  const gloss = englishOf(reals);
   const chips = [];
   if (e0) chips.push(`<span class="pill inv">${esc((e0.pos || '').toUpperCase())}</span>`);
-  if (e0 && e0.gender && e0.gender.length) chips.push(`<span class="pill">${esc(e0.gender.join(' · ').toUpperCase())}</span>`);
+  if (e0 && e0.gender && e0.gender.length) chips.push(`<span class="pill">${esc(e0.gender.filter(g => !/animate|perfective/.test(g)).join(' · ').toUpperCase() || e0.gender[0].toUpperCase())}</span>`);
   if (w.status === 'none') chips.push('<span class="pill hot">NO DICTIONARY ENTRY</span>');
 
   let body = '';
@@ -785,43 +937,53 @@ function renderDetail() {
   if (w.status === 'error') body += `<p class="status bad">LOOKUP FAILED${w.err ? ' (' + esc(w.err) + ')' : ''}. WILL RETRY WHEN ONLINE, OR TAP REFRESH.</p>`;
   if (w.status === 'none' && !w.meaning) body += `<p class="status bad">NOTHING ON WIKTIONARY FOR THIS SPELLING. CHECK THE SPELLING, OR TAP EDIT TO ADD THE MEANING AND MARK THE STRESS.</p>`;
 
-  // meaning
-  const ents = realFirst(w.entries);
-  if (w.meaning || ents.length) {
-    body += '<div class="hr"></div>';
-    if (w.meaning) body += `<div class="sl"><span>MY MEANING</span></div><ol class="defs"><li class="mine">${esc(w.meaning)}</li></ol>`;
+  // MEANING: one plain list, no grammar headings
+  const defs = [];
+  reals.forEach(e => e.defs.forEach(d => { if (!d.formOf && !defs.includes(d.t)) defs.push(d.t); }));
+  if (w.meaning || defs.length || formOnly.length || (w.parts && phraseGloss(w))) {
+    body += '<div class="hr"></div><div class="sl"><span>MEANING</span></div><ol class="defs">';
+    if (w.meaning) body += `<li class="mine">${esc(w.meaning)}</li>`;
+    defs.slice(0, 7).forEach(t => body += `<li>${esc(t)}</li>`);
+    if (!w.meaning && !defs.length && w.parts && phraseGloss(w)) body += `<li>${esc(phraseGloss(w))}</li>`;
+    body += '</ol>';
+    if (!w.meaning && !defs.length && w.parts && phraseGloss(w)) body += `<p class="note">WORD-BY-WORD GUESS · ADD YOUR OWN WITH EDIT</p>`;
+    const seenL = new Set();
+    formOnly.forEach(e => e.defs.forEach(d => {
+      if (!d.formOf || seenL.has(d.formOf.lemma) || (w.from && plain(w.from.form) !== plain(w.head))) return;
+      seenL.add(d.formOf.lemma);
+      body += `<p class="also">ALSO A FORM OF <span class="ru" lang="ru">${headHTML(d.formOf.lemma)}</span> <span class="aph">${esc(phon(d.formOf.lemma))}</span>${e.lemmaGloss ? ` = ${esc(short(e.lemmaGloss))}` : ''}</p>`;
+    }));
   }
-  if (!w.meaning && !ents.length && w.parts && phraseGloss(w)) {
-    body += `<div class="hr"></div><div class="sl"><span>MEANING</span></div><ol class="defs"><li>${esc(phraseGloss(w))}</li></ol><p class="note">WORD-BY-WORD GUESS · ADD YOUR OWN WITH EDIT</p>`;
-  }
-  ents.forEach((e, i) => {
-    const defs = e.defs.filter(d => !(w.from && d.formOf)).slice(0, 8);
-    const kf = keyForms(e);
-    if (i > 0) body += '<div class="hr"></div>';
-    body += `<div class="entry">`;
-    if (ents.length > 1 || w.meaning) body += `<div class="epos"><span class="pill ${i ? '' : 'inv'}">${esc(e.pos.toUpperCase())}</span>${e.gender && e.gender.length && i ? `<span class="pill">${esc(e.gender.join(' · ').toUpperCase())}</span>` : ''}${i && e.head !== ents[0].head ? `<span class="ru" lang="ru" style="font-family:var(--ru);font-size:18px">${headHTML(e.head)}</span>` : ''}</div>`;
-    if (!w.meaning || i > 0 || defs.length) {
-      if (!w.meaning && i === 0) body += `<div class="sl"><span>MEANING</span></div>`;
-      if (defs.length) body += `<ol class="defs">${defs.map(d => d.formOf
-        ? `<li>${esc(plainForm(d.formOf.label))} of <span class="ru" lang="ru" style="font-family:var(--ru)">${headHTML(d.formOf.lemma)}</span> <span style="color:var(--vio2)">${esc(phon(d.formOf.lemma))}</span>${e.lemmaGloss ? `<div class="lg">${headHTML(d.formOf.lemma)} = ${esc(short(e.lemmaGloss))}</div>` : ''}</li>`
-        : `<li>${esc(d.t)}</li>`).join('')}</ol>`;
-    }
-    if (e.notes && e.notes.length) body += `<p class="note">${esc(e.notes.join(' · '))}</p>`;
-    if (kf.length || (e.all && e.all.length)) {
-      body += '<div class="hr"></div><div class="sl"><span>FORMS</span></div>';
-      if (kf.length) body += `<div class="forms">${formRows(kf)}</div>`;
-      if (e.all && e.all.length) body += `<details class="all"><summary>ALL FORMS · ${e.all.length}</summary><div class="forms">${formRows(e.all)}</div></details>`;
-    }
-    body += `</div>`;
-  });
 
+  // IN USE: real example sentences from the dictionary
+  const ex = [];
+  ents.forEach(e => e.defs.forEach(d => (d.ex || []).forEach(x => { if (x.ru && ex.length < 5 && !ex.some(y => y.ru === x.ru)) ex.push(x); })));
+  if (ex.length) {
+    body += '<div class="hr"></div><div class="sl"><span>IN USE</span></div><div class="forms">' +
+      ex.map(x => useRow('', x.ru, x.en)).join('') + '</div>';
+  }
+
+  // FORMS IN USE: short made-up phrases that show each form
+  const fp = phraseForms(e0, gloss);
+  if (fp.length) {
+    body += '<div class="hr"></div><div class="sl"><span>FORMS IN USE</span></div><div class="forms">' +
+      fp.map(x => useRow(x.lab, x.ru, x.en)).join('') + '</div>';
+  }
+
+  // WORD BY WORD for phrases
   if (w.parts && w.parts.length) {
     body += '<div class="hr"></div><div class="sl"><span>WORD BY WORD</span></div><div class="forms">' + w.parts.map(p => {
-      const lab = [p.pos || (p.found === false ? 'not found' : ''), p.formLabel || ''].filter(Boolean).join(' · ');
+      const lab = p.found === false ? 'not found' : (p.formLabel ? plainForm(p.formLabel) : '');
       const lem = p.lemma ? `${p.gloss ? ' · ' : ''}from <span class="ru" lang="ru">${headHTML(p.lemma)}</span> <span class="ph">${phonHTML(phon(p.lemma))}</span>` : '';
       const fg = (p.gloss || lem) ? `<div class="fg">${esc(p.gloss || '')}${lem}</div>` : '';
       return `<div class="frow"><div class="fl">${esc(lab)}</div><div class="fv"><span class="f"><span class="ru" lang="ru">${headHTML(p.head)}</span><span class="ph">${phonHTML(phon(p.head))}</span></span></div>${fg}</div>`;
     }).join('') + '</div>';
+  }
+
+  // the grammar tables, tucked away
+  const kf = e0 ? keyForms(e0) : [];
+  if (e0 && (kf.length || (e0.all && e0.all.length))) {
+    body += `<details class="all"><summary>GRAMMAR TABLE</summary><div class="forms">${formRows(kf.concat((e0.all || []).filter(a => !kf.includes(a))))}</div></details>`;
   }
 
   const srcLink = w.src ? `<div class="hr"></div><p class="src">SOURCE · <a href="https://en.wiktionary.org/wiki/${encodeURIComponent(w.src)}#Russian" target="_blank" rel="noopener">WIKTIONARY ↗</a> · CC BY-SA 4.0</p>` : '';
@@ -830,7 +992,7 @@ function renderDetail() {
     <div class="dhead"><span class="pill">RU-${pad(w.n)}</span>${chips.join('')}<span class="sp"></span><button class="x" data-close aria-label="Close">×</button></div>
     <div class="dword" lang="ru">${headHTML(h)}</div>
     <div class="dphon ${stressKnown(w) ? '' : 'unk'}">${phonHTML(p, 'span')}</div>
-    ${w.from ? `<p class="from">YOU ENTERED <span class="ru" lang="ru">${headHTML(w.from.form)}</span> <span style="color:var(--vio2)">${esc(phon(w.from.form))}</span>${w.from.label ? ' · ' + esc(w.from.label.toUpperCase()) : ''}</p>` : ''}
+    ${w.from ? `<p class="from">YOU ENTERED <span class="ru" lang="ru">${headHTML(w.from.form)}</span> <span style="color:var(--vio2)">${esc(phon(w.from.form))}</span>${w.from.label ? ' · ' + esc(plainForm(w.from.label).toUpperCase()) : ''}</p>` : ''}
     ${body}
     ${srcLink}
     <button class="btn ${w.archived ? 'ghost' : 'solid'} arch" id="dArc">${w.archived ? 'RESTORE TO LEARNING' : 'GOT IT · ARCHIVE'}</button>
@@ -865,6 +1027,95 @@ function renderDetail() {
     renderGrid();
     toast('DELETED · RU-' + pad(w.n));
   };
+}
+
+function useRow(lab, ru, en) {
+  return `<div class="frow">${lab ? `<div class="fl">${esc(lab)}</div>` : ''}<div class="fv"><span class="f"><span class="ru" lang="ru">${headHTML(ru)}</span></span></div><div class="uph">${phonHTML(phon(ru))}</div>${en ? `<div class="fg">${esc(en)}</div>` : ''}</div>`;
+}
+
+/* ---------- English helpers for the made-up phrases ---------- */
+function englishOf(reals) {
+  for (const e of reals) for (const d of e.defs) if (!d.formOf) { const s = short(d.t); if (s) return s; }
+  return '';
+}
+const art = s => /^(a|an|the) /i.test(s) ? s : (/^[aeiou]/i.test(s) ? 'an ' : 'a ') + s;
+const IRR_PL = { man: 'men', woman: 'women', child: 'children', person: 'people', foot: 'feet', tooth: 'teeth', mouse: 'mice', life: 'lives', wife: 'wives', knife: 'knives' };
+function plural(s) {
+  const p = s.split(' '), w = p.pop();
+  let o = IRR_PL[w] || (/(s|x|z|ch|sh)$/.test(w) ? w + 'es' : /[^aeiou]y$/.test(w) ? w.slice(0, -1) + 'ies' : w + 's');
+  return [...p, o].join(' ');
+}
+const IRR_PAST = { be: 'was', go: 'went', do: 'did', make: 'made', have: 'had', say: 'said', see: 'saw', know: 'knew', think: 'thought', take: 'took', give: 'gave', get: 'got', come: 'came', eat: 'ate', drink: 'drank', sleep: 'slept', write: 'wrote', read: 'read', speak: 'spoke', tell: 'told', find: 'found', feel: 'felt', leave: 'left', buy: 'bought', bring: 'brought', sit: 'sat', stand: 'stood', run: 'ran', swim: 'swam', sing: 'sang', begin: 'began', understand: 'understood', forget: 'forgot', forgive: 'forgave', meet: 'met', pay: 'paid', send: 'sent', spend: 'spent', build: 'built', lose: 'lost', hear: 'heard', hold: 'held', keep: 'kept', let: 'let', put: 'put', cut: 'cut', set: 'set', wear: 'wore', win: 'won', become: 'became', break: 'broke', choose: 'chose', drive: 'drove', fall: 'fell', fly: 'flew', grow: 'grew', hide: 'hid', lie: 'lay', ride: 'rode', rise: 'rose', sell: 'sold', shake: 'shook', shoot: 'shot', shut: 'shut', steal: 'stole', teach: 'taught', catch: 'caught', fight: 'fought', throw: 'threw', wake: 'woke', can: 'could', mean: 'meant', lead: 'led', draw: 'drew', swear: 'swore', sleep_: 'slept' };
+function pastOf(base, they) {
+  const p = base.split(' '), v = p.shift();
+  let o;
+  if (v === 'be') o = they ? 'were' : 'was';
+  else o = IRR_PAST[v] || (/e$/.test(v) ? v + 'd' : /[^aeiou]y$/.test(v) ? v.slice(0, -1) + 'ied' : v + 'ed');
+  return [o, ...p].join(' ');
+}
+function presOf(base, who) {
+  const p = base.split(' '), v = p.shift();
+  let o = v;
+  if (v === 'be') o = who === 'I' ? 'am' : who === 'he' ? 'is' : 'are';
+  else if (who === 'he') o = v === 'have' ? 'has' : v === 'can' ? 'can' : /(s|x|z|ch|sh|o)$/.test(v) ? v + 'es' : /[^aeiou]y$/.test(v) ? v.slice(0, -1) + 'ies' : v + 's';
+  return [o, ...p].join(' ');
+}
+function withPrep(prep, word) {
+  const w = plain(word);
+  if (prep === 'о' && /^[аоуэи]/.test(w)) return 'об';
+  if (prep === 'с' && (/^[сзшж][^аеёиоуыэюя]/.test(w) || /^щ/.test(w))) return 'со';
+  if (prep === 'к' && /^мн/.test(w)) return 'ко';
+  return prep;
+}
+
+function phraseForms(e, en) {
+  if (!e) return [];
+  const all = e.all || [], pos = e.pos || '', out = [];
+  const get = (...n) => { const f = all.find(x => n.every(k => x.label.includes(k))); return f && f.forms[0]; };
+  const add = (ru, eng, lab = '') => { if (ru) out.push({ ru, en: eng, lab }); };
+  if (/noun/.test(pos)) {
+    const prop = /proper/.test(pos);
+    const a = prop ? en : art(en), the = prop ? en : 'the ' + en;
+    const g = c => get(c, 'singular');
+    if (g('nominative')) add(`э́то ${g('nominative')}`, en && `this is ${a}`);
+    if (g('accusative')) add(`я ви́жу ${g('accusative')}`, en && `I see ${the}`);
+    if (g('genitive')) add(`без ${g('genitive')}`, en && `without ${a}`);
+    if (g('instrumental')) add(`${withPrep('с', g('instrumental'))} ${g('instrumental')}`, en && `with ${a}`);
+    if (g('prepositional')) add(`${withPrep('о', g('prepositional'))} ${g('prepositional')}`, en && `about ${the}`);
+    if (g('dative')) add(`${withPrep('к', g('dative'))} ${g('dative')}`, en && `towards ${the}`);
+    if (!prop && get('nominative', 'plural')) add(`э́то ${get('nominative', 'plural')}`, en && `these are ${plural(en)}`);
+    if (!prop && get('genitive', 'plural')) add(`мно́го ${get('genitive', 'plural')}`, en && `a lot of ${plural(en)}`);
+  } else if (/adjective|participle/.test(pos)) {
+    add(get('nominative', 'masculine') && `${get('nominative', 'masculine')} дом`, en && `${art(en)} house`, 'masculine');
+    add(get('nominative', 'feminine') && `${get('nominative', 'feminine')} кни́га`, en && `${art(en)} book`, 'feminine');
+    add(get('nominative', 'neuter') && `${get('nominative', 'neuter')} окно́`, en && `${art(en)} window`, 'neuter');
+    add(get('nominative', 'plural') && `${get('nominative', 'plural')} друзья́`, en && `${en} friends`, 'plural');
+  } else if (/verb/.test(pos)) {
+    const base = /^to /.test(en) ? en.slice(3).trim() : '';
+    const pres = all.some(x => /present/.test(x.label) && /1st singular/.test(x.label));
+    const t = pres ? 'present' : 'future';
+    const E = (who, en_) => base ? en_ : '';
+    const f1 = get(t, '1st singular'), f2 = get(t, '2nd singular'), f3 = get(t, '3rd singular'), f6 = get(t, '3rd plural');
+    add(f1 && `я ${f1}`, E('I', pres ? `I ${presOf(base, 'I')}` : `I will ${base}`));
+    add(f2 && `ты ${f2}`, E('you', pres ? `you ${presOf(base, 'you')}` : `you will ${base}`));
+    add(f3 && `он ${f3}`, E('he', pres ? `he ${presOf(base, 'he')}` : `he will ${base}`));
+    add(f6 && `они́ ${f6}`, E('they', pres ? `they ${presOf(base, 'they')}` : `they will ${base}`));
+    const pm = get('past', 'masculine'), pf = get('past', 'feminine'), pp = all.find(x => /past/.test(x.label) && /plural/.test(x.label) && !/particip|masculine|feminine|neuter/.test(x.label));
+    add(pm && `он ${pm}`, E('', `he ${pastOf(base)}`));
+    add(pf && `она́ ${pf}`, E('', `she ${pastOf(base)}`));
+    add(pp && `они́ ${pp.forms[0]}`, E('', `they ${pastOf(base, true)}`));
+    const imp = get('imperative', 'singular');
+    add(imp && `${imp}!`, E('', base.charAt(0).toUpperCase() + base.slice(1) + '!'), 'telling someone');
+  }
+  // partner words named in the dictionary heading
+  (e.extra || []).forEach(x => {
+    const f = x.forms[0];
+    if (/^feminine/.test(x.label)) add(f, en && `${en} (female)`, 'female form');
+    else if (/^masculine/.test(x.label)) add(f, en && `${en} (male)`, 'male form');
+    else if (/^perfective/.test(x.label)) add(f, en && `${en} (once, finished)`, 'finished-action version');
+    else if (/^imperfective/.test(x.label)) add(f, en && `${en} (ongoing or repeated)`, 'ongoing version');
+  });
+  return out;
 }
 
 /* =========================================================
@@ -984,6 +1235,8 @@ window.addEventListener('offline', () => { linkState(); renderGrid(); });
 
 $('build').textContent = BUILD;
 linkState();
+// one-off: fetch example sentences and related words for words saved before build 1.6
+db.words.forEach(w => { if (w.status === 'ok' && (w.dv || 0) < 2) w.status = 'pending'; });
 renderGrid();
 runQueue();
 
