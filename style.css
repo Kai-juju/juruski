@@ -88,8 +88,8 @@ h1{font-family:'Sync',var(--disp);font-weight:700;font-size:25px;line-height:1;m
 /* ---------- tiles ---------- */
 .grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
 @media (min-width:560px){.grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
-.tile{position:relative;aspect-ratio:1/1;container-type:inline-size;display:flex;flex-direction:column;
-  text-align:left;padding:10px 11px 18px;border:1px solid var(--line);border-radius:10px;background:var(--panel);
+.tile{position:relative;aspect-ratio:1/.85;container-type:inline-size;display:flex;flex-direction:column;
+  text-align:left;padding:10px 11px 16px;border:1px solid var(--line);border-radius:10px;background:var(--panel);
   box-shadow:inset 0 0 22px rgba(139,108,255,.07);transition:border-color .15s, background .15s;overflow:hidden}
 .tile:active{border-color:var(--vhi);background:rgba(43,31,87,.85)}
 .tile::before,.tile::after{content:"+";position:absolute;font-size:12px;line-height:1;color:var(--vio);opacity:.8}
@@ -103,7 +103,7 @@ h1{font-family:'Sync',var(--disp);font-weight:700;font-size:25px;line-height:1;m
   display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
 .t-phon{margin-top:6px;font-size:clamp(11px,7.2cqw,14px);color:var(--vio2);letter-spacing:.04em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .t-mean{margin-top:5px;font-size:clamp(11.5px,7.4cqw,14px);line-height:1.25;color:#d9d3ea;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
-.tile .diamond{position:absolute;right:13px;top:38px;width:9px;height:9px;border:1.5px solid var(--vio);transform:rotate(45deg);opacity:.8}
+.tile .diamond{position:absolute;right:11px;top:11px;width:9px;height:9px;border:1.5px solid var(--vio);transform:rotate(45deg);opacity:.8}
 .tile.pending .t-mean,.tile.none .t-mean,.tile.error .t-mean{color:var(--vio2);font-size:clamp(10px,6cqw,12px);letter-spacing:.08em}
 .tile.pending .t-mean{color:var(--vio2);animation:blink 1.1s steps(2) infinite}
 .tile.none .t-flag,.tile.error .t-flag{border-color:var(--hot);color:var(--hot)}

@@ -1,7 +1,7 @@
 'use strict';
-/* JuRuski: Russian word log. Build 1.8 */
+/* JuRuski: Russian word log. Build 1.9 */
 
-const BUILD = '1.8';
+const BUILD = '1.9';
 const KEY = 'juruski.v1';
 const ACUTE = '\u0301', GRAVE = '\u0300';
 const CYR = /[\u0400-\u04FF]/;
@@ -674,7 +674,7 @@ function applyLookup(w, res) {
   const dupe = db.words.find(x => x !== w && x.status === 'ok' && loose(x.head) === loose(res.head));
   if (dupe && res.from) {
     db.words = db.words.filter(x => x !== w);
-    toast('ALREADY LOGGED AS RU-' + pad(dupe.n));
+    toast('ALREADY LOGGED · ' + plain(shownHead(dupe)).toUpperCase());
     if (openId === w.id) { openId = dupe.id; }
     return;
   }
@@ -808,7 +808,6 @@ function renderGrid() {
     const len = isPhrase(h) ? Math.max(...plain(h).split(' ').map(x => x.length), Math.ceil(plain(h).length / 2.4)) : [...plain(h)].length;
     const mean = w.status === 'pending' ? (navigator.onLine ? 'ACQUIRING…' : 'QUEUED · OFFLINE') : w.status === 'error' ? 'NO LINK · QUEUED' : w.status === 'none' && !w.meaning ? 'NO ENTRY · TAP TO EDIT' : meaningShort(w);
     return `<button class="tile ${w.status}" data-id="${w.id}">
-      <div class="t-top"><span>RU-${pad(w.n)}</span><span class="t-flag">${esc(flagFor(w))}</span></div>
       <i class="diamond"></i>
       <div class="t-mid">
         <div class="t-word" lang="ru" style="--len:${Math.max(3, len)}">${headHTML(h)}</div>
@@ -889,7 +888,7 @@ function addRaw(raw, meaning, stressed) {
   if (dupe) {
     closeOv(false);
     if (dupe.archived) { view = 'arch'; renderGrid(); }
-    toast((dupe.archived ? 'ALREADY IN ARCHIVE · RU-' : 'ALREADY LOGGED · RU-') + pad(dupe.n));
+    toast((dupe.archived ? 'ALREADY IN ARCHIVE · ' : 'ALREADY LOGGED · ') + plain(shownHead(dupe)).toUpperCase());
     flashTile(dupe.id);
     return;
   }
@@ -902,7 +901,7 @@ function addRaw(raw, meaning, stressed) {
   view = 'active';
   renderGrid();
   buzz();
-  toast('LOGGED · RU-' + pad(w.n));
+  toast('LOGGED · ' + plain(shownHead(w)).toUpperCase());
   if (!navigator.onLine) toast('OFFLINE · WILL LOOK UP WHEN ONLINE');
   runQueue();
 }
@@ -1017,8 +1016,8 @@ function renderDetail() {
     if (!navigator.onLine) toast('OFFLINE · QUEUED');
   };
   $('dArc').onclick = () => {
-    if (w.archived) { delete w.archived; toast('BACK IN LEARNING · RU-' + pad(w.n)); }
-    else { w.archived = Date.now(); toast('ARCHIVED · RU-' + pad(w.n)); }
+    if (w.archived) { delete w.archived; toast('BACK IN LEARNING · ' + plain(shownHead(w)).toUpperCase()); }
+    else { w.archived = Date.now(); toast('ARCHIVED · ' + plain(shownHead(w)).toUpperCase()); }
     save(); buzz(); closeOv(false); renderGrid();
   };
   const del = $('dDel');
@@ -1034,7 +1033,7 @@ function renderDetail() {
     save(); buzz();
     closeOv(false);
     renderGrid();
-    toast('DELETED · RU-' + pad(w.n));
+    toast('DELETED · ' + plain(shownHead(w)).toUpperCase());
   };
 }
 

@@ -1,5 +1,5 @@
 /* JuRuski service worker: works offline, picks up updates when online */
-const CACHE = 'juruski-1.8';
+const CACHE = 'juruski-1.9';
 const SHELL = [
   './', 'index.html', 'style.css', 'app.js', 'manifest.webmanifest',
   'icons/star-192.png', 'icons/star-512.png', 'icons/star-maskable-512.png',
