@@ -1,7 +1,7 @@
 'use strict';
-/* JuRuski: Russian word log. Build 1.2 */
+/* JuRuski: Russian word log. Build 1.3 */
 
-const BUILD = '1.2';
+const BUILD = '1.3';
 const KEY = 'juruski.v1';
 const ACUTE = '\u0301', GRAVE = '\u0300';
 const CYR = /[\u0400-\u04FF]/;
@@ -645,8 +645,8 @@ function renderGrid() {
       <div class="t-mid">
         <div class="t-word" lang="ru" style="--len:${Math.max(3, len)}">${headHTML(h)}</div>
         <div class="t-phon">${esc(shownPhon(w))}</div>
+        <div class="t-mean">${esc(mean)}</div>
       </div>
-      <div class="t-mean">${esc(mean)}</div>
     </button>`;
   }).join('');
 }
