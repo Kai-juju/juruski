@@ -246,3 +246,6 @@ details.all .forms{margin-top:12px}
 .also .aph{color:var(--vio2)}
 .uph{font-size:13px;color:var(--vio2);letter-spacing:.04em;margin-top:1px}
 .uph b{color:var(--vhi)}
+.exrow{position:relative;padding-right:40px}
+.exrow .ru{font-family:var(--ru);font-size:18px;color:var(--ink)}
+.exdel{position:absolute;right:0;top:4px;width:30px;height:26px;border-radius:6px;border:1px solid var(--hot);color:var(--hot);font-size:16px}

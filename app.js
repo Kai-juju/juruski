@@ -1,7 +1,7 @@
 'use strict';
-/* JuRuski: Russian word log. Build 1.6 */
+/* JuRuski: Russian word log. Build 1.7 */
 
-const BUILD = '1.6';
+const BUILD = '1.7';
 const KEY = 'juruski.v1';
 const ACUTE = '\u0301', GRAVE = '\u0300';
 const CYR = /[\u0400-\u04FF]/;
@@ -956,17 +956,17 @@ function renderDetail() {
   }
 
   // IN USE: real example sentences from the dictionary
-  const ex = [];
+  const ex = (w.myEx || []).map(x => ({ ...x, mine: true }));
   ents.forEach(e => e.defs.forEach(d => (d.ex || []).forEach(x => { if (x.ru && ex.length < 5 && !ex.some(y => y.ru === x.ru)) ex.push(x); })));
   if (ex.length) {
     body += '<div class="hr"></div><div class="sl"><span>IN USE</span></div><div class="forms">' +
-      ex.map(x => useRow('', x.ru, x.en)).join('') + '</div>';
+      ex.map(x => useRow(x.mine ? 'my phrase' : '', x.ru, x.en)).join('') + '</div>';
   }
 
   // FORMS IN USE: short made-up phrases that show each form
   const fp = phraseForms(e0, gloss);
   if (fp.length) {
-    body += '<div class="hr"></div><div class="sl"><span>FORMS IN USE</span></div><div class="forms">' +
+    body += `<div class="hr"></div><div class="sl"><span>${/adjective|participle/.test((e0 && e0.pos) || '') ? 'FORMS' : 'FORMS IN USE'}</span></div><div class="forms">` +
       fp.map(x => useRow(x.lab, x.ru, x.en)).join('') + '</div>';
   }
 
@@ -1086,10 +1086,11 @@ function phraseForms(e, en) {
     if (!prop && get('nominative', 'plural')) add(`э́то ${get('nominative', 'plural')}`, en && `these are ${plural(en)}`);
     if (!prop && get('genitive', 'plural')) add(`мно́го ${get('genitive', 'plural')}`, en && `a lot of ${plural(en)}`);
   } else if (/adjective|participle/.test(pos)) {
-    add(get('nominative', 'masculine') && `${get('nominative', 'masculine')} дом`, en && `${art(en)} house`, 'masculine');
-    add(get('nominative', 'feminine') && `${get('nominative', 'feminine')} кни́га`, en && `${art(en)} book`, 'feminine');
-    add(get('nominative', 'neuter') && `${get('nominative', 'neuter')} окно́`, en && `${art(en)} window`, 'neuter');
-    add(get('nominative', 'plural') && `${get('nominative', 'plural')} друзья́`, en && `${en} friends`, 'plural');
+    // no invented nouns here: an adjective only sounds right with nouns that suit it
+    add(get('nominative', 'masculine'), 'with a masculine word', 'masculine');
+    add(get('nominative', 'feminine'), 'with a feminine word', 'feminine');
+    add(get('nominative', 'neuter'), 'with a neuter word', 'neuter');
+    add(get('nominative', 'plural'), 'with more than one', 'plural');
   } else if (/verb/.test(pos)) {
     const base = /^to /.test(en) ? en.slice(3).trim() : '';
     const pres = all.some(x => /present/.test(x.label) && /1st singular/.test(x.label));
@@ -1135,6 +1136,7 @@ function openEdit(id) {
     chars.forEach((c, i) => { if (c === 'ё' && !sel.includes(i)) sel.push(i); });
   }
   const sel0 = [...sel].sort().join(',');
+  let exList = (w.myEx || []).map(x => ({ ...x }));
   const wordOf = i => chars.slice(0, i).filter(c => c === ' ').length;
   const el = $('edit');
   const phrase = chars.includes(' ');
@@ -1149,21 +1151,37 @@ function openEdit(id) {
       <label class="flabel" for="ePhon" style="margin-top:12px">PHONETIC OVERRIDE (OPTIONAL)</label>
       <input class="in" id="ePhon" type="text" autocomplete="off" autocapitalize="none" spellcheck="false" value="${esc(w.phonEdit || '')}" placeholder="${esc(phon(stressedFrom(chars, sel)))}">
       <p class="ehint">CAPITALS MARK THE STRESSED SYLLABLE, E.G. sa-BA-ka</p>
+      <label class="flabel" style="margin-top:12px">MY EXAMPLE PHRASES</label>
+      <div class="forms" id="eExList">${exList.map((x, i) => `<div class="frow exrow"><div class="fv"><span class="ru" lang="ru">${headHTML(x.ru)}</span></div>${x.en ? `<div class="fg">${esc(x.en)}</div>` : ''}<button class="exdel" data-i="${i}" aria-label="Remove">×</button></div>`).join('')}</div>
+      <input class="in" id="eExRu" lang="ru" type="text" autocomplete="off" spellcheck="false" placeholder="Russian phrase" style="margin-top:8px">
+      <input class="in" id="eExEn" type="text" autocomplete="off" spellcheck="false" placeholder="English meaning" style="margin-top:8px">
+      <button class="btn ghost wide" id="eExAdd" style="margin:8px 0 14px">+ ADD PHRASE</button>
       <div class="btns"><button class="btn ghost" data-close>CANCEL</button><button class="btn solid" id="eSave">SAVE</button></div>`;
     const prev = () => { $('ePrev').textContent = $('ePhon').value.trim() || phon(stressedFrom(chars, sel)); };
     prev();
     $('ePhon').oninput = prev;
     el.querySelectorAll('.stress button').forEach(b => b.onclick = () => {
-      const m = $('eMean').value, ph = $('ePhon').value;
+      const m = $('eMean').value, ph = $('ePhon').value, xr = $('eExRu').value, xe = $('eExEn').value;
       const i = +b.dataset.i;
       if (sel.includes(i)) sel = sel.filter(x => x !== i);
       else sel = sel.filter(x => wordOf(x) !== wordOf(i)).concat(i);
-      draw(); $('eMean').value = m; $('ePhon').value = ph; prev();
+      draw(); $('eMean').value = m; $('ePhon').value = ph; $('eExRu').value = xr; $('eExEn').value = xe; prev();
     });
+    const keep = () => ({ m: $('eMean').value, ph: $('ePhon').value });
+    const redraw = () => { const k = keep(); draw(); $('eMean').value = k.m; $('ePhon').value = k.ph; prev(); };
+    const takeEx = () => {
+      const ru = $('eExRu').value.replace(/\s+/g, ' ').trim(), en = $('eExEn').value.trim();
+      if (ru) { exList.push({ ru, en }); $('eExRu').value = ''; $('eExEn').value = ''; return true; }
+      return false;
+    };
+    $('eExAdd').onclick = () => { if (takeEx()) redraw(); else $('eExRu').focus(); };
+    el.querySelectorAll('.exdel').forEach(b => b.onclick = () => { exList.splice(+b.dataset.i, 1); redraw(); });
     $('eSave').onclick = () => {
       if ([...sel].sort().join(',') !== sel0) w.headEdit = stressedFrom(chars, sel);
       w.meaning = $('eMean').value.trim() || null;
       if (!w.meaning) delete w.meaning;
+      takeEx();
+      if (exList.length) w.myEx = exList; else delete w.myEx;
       w.phonEdit = $('ePhon').value.trim() || null;
       if (!w.phonEdit) delete w.phonEdit;
       w.updated = Date.now();
